@@ -19,24 +19,9 @@ function setCameraStatus(camera, message, type = "") {
   camera.status.className = `camera-status ${type}`.trim();
 }
 
-/*
- * Fits the chosen number of cameras to the page:
- * 1 = one full-size tile
- * 2 = two equal tiles
- * 4 = 2 by 2
- * 8 = 4 by 2
- * 32 = 6 by 6, with unused cells left empty
- */
 function updateGridLayout() {
   const count = Math.max(1, cameras.length);
-
-  let columns;
-  if (count === 2) {
-    columns = 2;
-  } else {
-    columns = Math.ceil(Math.sqrt(count));
-  }
-
+  const columns = count === 2 ? 2 : Math.ceil(Math.sqrt(count));
   const rows = Math.ceil(count / columns);
 
   grid.style.setProperty("--columns", columns);
@@ -362,7 +347,6 @@ grid.addEventListener("click", async event => {
     case "night":
       camera.nightVision = !camera.nightVision;
       camera.video.classList.toggle("night-vision", camera.nightVision);
-
       button.textContent =
         `Night vision: ${camera.nightVision ? "on" : "off"}`;
       button.setAttribute("aria-pressed", String(camera.nightVision));
