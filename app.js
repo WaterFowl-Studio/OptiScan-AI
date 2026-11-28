@@ -1,33 +1,19 @@
 "use strict";
 
-const FACE_MODEL_URL =
-  "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/";
-
-const DETECTION_INTERVAL_MS = 150;
-const PERSON_SCORE_THRESHOLD = 0.3;
-const FACE_SCORE_THRESHOLD = 0.4;
-const MAX_DETECTIONS = 20;
-
 const grid = document.querySelector("#cameraGrid");
+const globalStatus = document.querySelector("#globalStatus");
 const cameras = [];
 
 let personModel = null;
 let modelsReady = false;
 
 function setGlobalStatus(message) {
-  document.querySelector("#globalStatus").textContent = message;
+  globalStatus.textContent = message;
 }
 
 function setCameraStatus(camera, message, type = "") {
   camera.status.textContent = message;
   camera.status.className = `camera-status ${type}`.trim();
-}
-
-function updateGridLayout() {
-  const count = Math.max(1, cameras.length);
-  const columns = count === 2 ? 2 : Math.ceil(Math.sqrt(count));
-  grid.style.setProperty("--columns", columns);
-  grid.style.setProperty("--rows", Math.ceil(count / columns));
 }
 
 function makeCamera(index) {
@@ -65,30 +51,10 @@ function makeCamera(index) {
     status: card.querySelector(".camera-status"),
     select: card.querySelector("select"),
     stream: null,
-    timerId: 0,
+    timer: 0,
     busy: false,
     generation: 0
   });
-
-  updateGridLayout();
-}
-
-function stopCamera(camera) {
-  camera.generation++;
-  clearTimeout(camera.timerId);
-  camera.timerId = 0;
-
-  camera.stream?.getTracks().forEach(track => track.stop());
-  camera.stream = null;
-  camera.video.srcObject = null;
-  camera.busy = false;
-
-  const context = camera.canvas.getContext("2d");
-  context.clearRect(0, 0, camera.canvas.width, camera.canvas.height);
-
-  camera.placeholder.hidden = false;
-  camera.placeholder.textContent = "Choose a camera, then press Start";
-  setCameraStatus(camera, "Stopped");
 }
 
 function setCameraCount(value) {
@@ -104,7 +70,10 @@ function setCameraCount(value) {
     makeCamera(cameras.length);
   }
 
-  updateGridLayout();
+  const columns = count === 2 ? 2 : Math.ceil(Math.sqrt(count));
+  grid.style.setProperty("--columns", columns);
+  grid.style.setProperty("--rows", Math.ceil(count / columns));
+
   refreshCameraDevices();
 }
 
@@ -121,10 +90,7 @@ async function refreshCameraDevices() {
 
       devices.forEach((device, deviceIndex) => {
         camera.select.add(
-          new Option(
-            device.label || `Camera ${deviceIndex + 1}`,
-            device.deviceId
-          )
+          new Option(device.label || `Camera ${deviceIndex + 1}`, device.deviceId)
         );
       });
 
@@ -135,18 +101,31 @@ async function refreshCameraDevices() {
       }
     });
   } catch (error) {
-    console.error("Could not list camera devices:", error);
+    console.error("Camera list error:", error);
   }
+}
+
+function stopCamera(camera) {
+  camera.generation++;
+  clearTimeout(camera.timer);
+  camera.timer = 0;
+
+  camera.stream?.getTracks().forEach(track => track.stop());
+  camera.stream = null;
+  camera.video.srcObject = null;
+  camera.busy = false;
+
+  const context = camera.canvas.getContext("2d");
+  context.clearRect(0, 0, camera.canvas.width, camera.canvas.height);
+
+  camera.placeholder.hidden = false;
+  camera.placeholder.textContent = "Choose a camera, then press Start";
+  setCameraStatus(camera, "Stopped");
 }
 
 async function startCamera(camera) {
   if (!modelsReady) {
-    setCameraStatus(camera, "Detection models are not ready", "error");
-    return;
-  }
-
-  if (!navigator.mediaDevices?.getUserMedia) {
-    setCameraStatus(camera, "Camera access is unavailable", "error");
+    setCameraStatus(camera, "Detection model not ready", "error");
     return;
   }
 
@@ -156,7 +135,7 @@ async function startCamera(camera) {
 
   try {
     const deviceId = camera.select.value;
-    const videoConstraints = deviceId
+    const video = deviceId
       ? {
           deviceId: { exact: deviceId },
           width: { ideal: 1280 },
@@ -169,8 +148,8 @@ async function startCamera(camera) {
         };
 
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: videoConstraints
+      video,
+      audio: false
     });
 
     if (generation !== camera.generation) {
@@ -182,63 +161,52 @@ async function startCamera(camera) {
     camera.video.srcObject = stream;
     await camera.video.play();
 
-    if (generation !== camera.generation) return;
-
     camera.placeholder.hidden = true;
     setCameraStatus(camera, "Live · scanning", "ok");
-    runDetectionLoop(camera, generation);
-    refreshCameraDevices();
+    scanLoop(camera, generation);
   } catch (error) {
     if (generation !== camera.generation) return;
 
-    const message =
-      error.name === "NotAllowedError" ? "Camera permission denied" :
-      error.name === "NotFoundError" ? "Camera not found" :
-      error.name === "NotReadableError" ? "Camera is in use" :
-      `Camera error: ${error.message || error}`;
-
-    camera.stream?.getTracks().forEach(track => track.stop());
-    camera.stream = null;
+    const message = `Camera error: ${error.message || error}`;
     camera.placeholder.hidden = false;
     camera.placeholder.textContent = message;
     setCameraStatus(camera, message, "error");
   }
 }
 
-function drawBox(context, box, label, color) {
-  const [x, y, width, height] = box;
-  const fontSize = Math.max(12, context.canvas.width / 60);
-  const labelHeight = fontSize + 10;
+function drawBox(context, [x, y, width, height], label) {
+  const fontSize = Math.max(14, context.canvas.width / 60);
 
   context.save();
-  context.lineWidth = Math.max(2, context.canvas.width / 500);
-  context.strokeStyle = color;
+  context.strokeStyle = "#38e06f";
+  context.lineWidth = Math.max(3, context.canvas.width / 400);
   context.strokeRect(x, y, width, height);
 
-  context.font = `600 ${fontSize}px system-ui`;
-  const labelWidth = context.measureText(label).width + 12;
-  const labelY = Math.max(0, y - labelHeight);
+  context.font = `bold ${fontSize}px system-ui`;
+  const textWidth = context.measureText(label).width;
+  const labelY = Math.max(0, y - fontSize - 10);
 
-  context.fillStyle = color;
-  context.fillRect(x, labelY, labelWidth, labelHeight);
+  context.fillStyle = "#38e06f";
+  context.fillRect(x, labelY, textWidth + 12, fontSize + 10);
+
   context.fillStyle = "#07100c";
-  context.fillText(label, x + 6, labelY + fontSize + 1);
+  context.fillText(label, x + 6, labelY + fontSize + 2);
   context.restore();
 }
 
-function runDetectionLoop(camera, generation) {
+function scanLoop(camera, generation) {
   if (!camera.stream || generation !== camera.generation) return;
 
-  camera.timerId = setTimeout(async () => {
-    await detectCurrentFrame(camera, generation);
+  camera.timer = setTimeout(async () => {
+    await scanFrame(camera, generation);
 
     if (camera.stream && generation === camera.generation) {
-      runDetectionLoop(camera, generation);
+      scanLoop(camera, generation);
     }
-  }, DETECTION_INTERVAL_MS);
+  }, 200);
 }
 
-async function detectCurrentFrame(camera, generation) {
+async function scanFrame(camera, generation) {
   const video = camera.video;
 
   if (
@@ -254,61 +222,33 @@ async function detectCurrentFrame(camera, generation) {
   camera.busy = true;
 
   try {
-    camera.canvas.width = video.videoWidth;
-    camera.canvas.height = video.videoHeight;
+    const canvas = camera.canvas;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
 
-    const people = await personModel.detect(
-      video,
-      MAX_DETECTIONS,
-      PERSON_SCORE_THRESHOLD
-    );
+    const results = await personModel.detect(video, 20, 0.3);
 
     if (!camera.stream || generation !== camera.generation) return;
 
-    const faces = await faceapi.detectAllFaces(
-      video,
-      new faceapi.TinyFaceDetectorOptions({
-        inputSize: 320,
-        scoreThreshold: FACE_SCORE_THRESHOLD
-      })
-    );
+    const context = canvas.getContext("2d");
+    context.clearRect(0, 0, canvas.width, canvas.height);
 
-    if (!camera.stream || generation !== camera.generation) return;
+    const people = results.filter(result => result.class === "person");
 
-    const context = camera.canvas.getContext("2d");
-    context.clearRect(0, 0, camera.canvas.width, camera.canvas.height);
-
-    const detectedPeople = people.filter(result => result.class === "person");
-
-    for (const person of detectedPeople) {
+    for (const person of people) {
       drawBox(
         context,
         person.bbox,
-        `Person ${Math.round(person.score * 100)}%`,
-        "#38e06f"
+        `Person ${Math.round(person.score * 100)}%`
       );
     }
 
-    for (const face of faces) {
-      const { x, y, width, height } = face.box;
-      drawBox(
-        context,
-        [x, y, width, height],
-        `Face ${Math.round(face.score * 100)}%`,
-        "#ff4747"
-      );
-    }
-
-    setCameraStatus(
-      camera,
-      `Live · ${detectedPeople.length} people · ${faces.length} faces`,
-      "ok"
-    );
+    setCameraStatus(camera, `Live · ${people.length} people`, "ok");
   } catch (error) {
-    console.error("Detection failed:", error);
+    console.error("Person detection error:", error);
     setCameraStatus(
       camera,
-      `Detection failed: ${error.message || error}`,
+      `Detection error: ${error.message || error}`,
       "error"
     );
   } finally {
@@ -328,21 +268,20 @@ async function toggleFullscreen(camera) {
   }
 }
 
-async function loadModels() {
+async function loadModel() {
   try {
-    setGlobalStatus("Loading detection models…");
+    setGlobalStatus("Loading person detection model…");
 
-    personModel = await cocoSsd.load({
-      base: "lite_mobilenet_v2"
-    });
+    if (!window.cocoSsd) {
+      throw new Error("COCO-SSD library did not load");
+    }
 
-    await faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL);
-
+    personModel = await cocoSsd.load({ base: "lite_mobilenet_v2" });
     modelsReady = true;
-    setGlobalStatus("Detection ready");
+    setGlobalStatus("Person detection ready");
   } catch (error) {
-    console.error("Model loading failed:", error);
-    setGlobalStatus(`Model loading failed: ${error.message || error}`);
+    console.error("Model load error:", error);
+    setGlobalStatus(`Model error: ${error.message || error}`);
   }
 }
 
@@ -350,31 +289,22 @@ grid.addEventListener("click", async event => {
   const button = event.target.closest("button[data-action]");
   if (!button) return;
 
-  const camera = cameras.find(
-    item => item.card === button.closest(".camera-card")
+  const camera = cameras.find(item =>
+    item.card.contains(button)
   );
   if (!camera) return;
 
-  switch (button.dataset.action) {
-    case "start":
-      await startCamera(camera);
-      break;
-
-    case "stop":
-      stopCamera(camera);
-      break;
-
-    case "fullscreen":
-      await toggleFullscreen(camera);
-      break;
-
-    case "night": {
-      const enabled = button.getAttribute("aria-pressed") !== "true";
-      camera.video.classList.toggle("night-vision", enabled);
-      button.textContent = `Night vision: ${enabled ? "on" : "off"}`;
-      button.setAttribute("aria-pressed", String(enabled));
-      break;
-    }
+  if (button.dataset.action === "start") {
+    await startCamera(camera);
+  } else if (button.dataset.action === "stop") {
+    stopCamera(camera);
+  } else if (button.dataset.action === "fullscreen") {
+    await toggleFullscreen(camera);
+  } else if (button.dataset.action === "night") {
+    const enabled = button.getAttribute("aria-pressed") !== "true";
+    camera.video.classList.toggle("night-vision", enabled);
+    button.textContent = `Night vision: ${enabled ? "on" : "off"}`;
+    button.setAttribute("aria-pressed", String(enabled));
   }
 });
 
@@ -393,5 +323,5 @@ document.querySelector("#stopAll").addEventListener("click", () => {
 });
 
 setCameraCount(document.querySelector("#cameraCount").value);
-loadModels();
+loadModel();
 refreshCameraDevices();
