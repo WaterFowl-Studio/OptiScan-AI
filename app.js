@@ -3,7 +3,11 @@
 const FACE_MODEL_URL =
   "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/";
 
-const DETECTION_INTERVAL_MS = 250;
+const DETECTION_INTERVAL_MS = 180;
+const PERSON_SCORE_THRESHOLD = 0.3;
+const FACE_SCORE_THRESHOLD = 0.35;
+const MAX_DETECTIONS = 20;
+
 const grid = document.querySelector("#cameraGrid");
 const cameras = [];
 
@@ -160,9 +164,15 @@ async function startCamera(camera) {
       ? {
           deviceId: { exact: deviceId },
           width: { ideal: 1280 },
-          height: { ideal: 720 }
+          height: { ideal: 720 },
+          frameRate: { ideal: 30 }
         }
-      : { facingMode: "environment" };
+      : {
+          facingMode: "environment",
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30 }
+        };
 
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
@@ -181,7 +191,7 @@ async function startCamera(camera) {
     if (generation !== camera.generation) return;
 
     camera.placeholder.hidden = true;
-    setCameraStatus(camera, "Live", "ok");
+    setCameraStatus(camera, "Live · scanning", "ok");
     runDetectionLoop(camera, generation);
     refreshCameraDevices();
   } catch (error) {
@@ -203,19 +213,38 @@ async function startCamera(camera) {
 
 function drawBox(context, box, label, color) {
   const [x, y, width, height] = box;
+  const lineWidth = Math.max(2, context.canvas.width / 500);
+  const fontSize = Math.max(12, context.canvas.width / 60);
 
+  context.save();
   context.strokeStyle = color;
-  context.lineWidth = Math.max(2, context.canvas.width / 400);
+  context.lineWidth = lineWidth;
   context.strokeRect(x, y, width, height);
 
-  context.font = `${Math.max(12, context.canvas.width / 55)}px system-ui`;
-  const labelWidth = context.measureText(label).width + 10;
-  const labelY = Math.max(0, y - 22);
+  context.font = `600 ${fontSize}px system-ui`;
+  const labelHeight = fontSize + 10;
+  const labelWidth = context.measureText(label).width + 12;
+  const labelY = Math.max(0, y - labelHeight);
 
   context.fillStyle = color;
-  context.fillRect(x, labelY, labelWidth, 22);
+  context.fillRect(x, labelY, labelWidth, labelHeight);
   context.fillStyle = "#07100c";
-  context.fillText(label, x + 5, labelY + 16);
+  context.fillText(label, x + 6, labelY + fontSize + 1);
+  context.restore();
+}
+
+function updateCanvasSize(camera) {
+  const video = camera.video;
+  const canvas = camera.canvas;
+
+  if (!video.videoWidth || !video.videoHeight) return false;
+
+  if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+  }
+
+  return true;
 }
 
 function runDetectionLoop(camera, generation) {
@@ -231,43 +260,57 @@ function runDetectionLoop(camera, generation) {
 }
 
 async function detectCurrentFrame(camera, generation) {
-  if (!camera.stream || camera.busy || camera.video.readyState < 2) return;
+  if (
+    !camera.stream ||
+    camera.busy ||
+    camera.video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
+    !updateCanvasSize(camera)
+  ) {
+    return;
+  }
 
   camera.busy = true;
 
   try {
     const video = camera.video;
-    const canvas = camera.canvas;
+    const minDimension = Math.min(video.videoWidth, video.videoHeight);
 
-    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-    }
+    // Use a larger model input for better small-object detection.
+    const inputSize = Math.max(
+      320,
+      Math.min(640, Math.round(minDimension / 2 / 32) * 32)
+    );
 
-    const people = await personModel.detect(video, 12, 0.45);
+    const people = await personModel.detect(
+      video,
+      MAX_DETECTIONS,
+      PERSON_SCORE_THRESHOLD
+    );
+
     if (!camera.stream || generation !== camera.generation) return;
 
     const faces = await faceapi.detectAllFaces(
       video,
       new faceapi.TinyFaceDetectorOptions({
-        inputSize: 160,
-        scoreThreshold: 0.45
+        inputSize,
+        scoreThreshold: FACE_SCORE_THRESHOLD
       })
     );
+
     if (!camera.stream || generation !== camera.generation) return;
 
-    const context = canvas.getContext("2d");
-    context.clearRect(0, 0, canvas.width, canvas.height);
+    const context = camera.canvas.getContext("2d");
+    context.clearRect(0, 0, camera.canvas.width, camera.canvas.height);
 
-    for (const person of people) {
-      if (person.class === "person") {
-        drawBox(
-          context,
-          person.bbox,
-          `Person ${Math.round(person.score * 100)}%`,
-          "#38e06f"
-        );
-      }
+    const detectedPeople = people.filter(result => result.class === "person");
+
+    for (const person of detectedPeople) {
+      drawBox(
+        context,
+        person.bbox,
+        `Person ${Math.round(person.score * 100)}%`,
+        "#38e06f"
+      );
     }
 
     for (const face of faces) {
@@ -279,10 +322,9 @@ async function detectCurrentFrame(camera, generation) {
       );
     }
 
-    const personCount = people.filter(item => item.class === "person").length;
     setCameraStatus(
       camera,
-      `Live · ${personCount} people · ${faces.length} faces`,
+      `Live · ${detectedPeople.length} people · ${faces.length} faces`,
       "ok"
     );
   } catch (error) {
@@ -310,12 +352,16 @@ async function toggleFullscreen(camera) {
 
 async function loadModels() {
   try {
-    setGlobalStatus("Loading models…");
-    personModel = await cocoSsd.load({ base: "lite_mobilenet_v2" });
+    setGlobalStatus("Loading detection models…");
+
+    personModel = await cocoSsd.load({
+      base: "mobilenet_v2"
+    });
+
     await faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL);
 
     modelsReady = true;
-    setGlobalStatus("Ready");
+    setGlobalStatus("Detection ready");
   } catch (error) {
     console.error("Model loading error:", error);
     setGlobalStatus("Model loading failed");
