@@ -3,9 +3,9 @@
 const FACE_MODEL_URL =
   "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/";
 
-const DETECTION_INTERVAL_MS = 180;
+const DETECTION_INTERVAL_MS = 220;
 const PERSON_SCORE_THRESHOLD = 0.3;
-const FACE_SCORE_THRESHOLD = 0.35;
+const FACE_SCORE_THRESHOLD = 0.4;
 const MAX_DETECTIONS = 20;
 
 const grid = document.querySelector("#cameraGrid");
@@ -69,7 +69,6 @@ function makeCamera(index) {
     stream: null,
     timerId: 0,
     busy: false,
-    nightVision: false,
     generation: 0
   };
 
@@ -107,10 +106,7 @@ async function refreshCameraDevices() {
 
       devices.forEach((device, deviceIndex) => {
         camera.select.add(
-          new Option(
-            device.label || `Camera ${deviceIndex + 1}`,
-            device.deviceId
-          )
+          new Option(device.label || `Camera ${deviceIndex + 1}`, device.deviceId)
         );
       });
 
@@ -164,14 +160,12 @@ async function startCamera(camera) {
       ? {
           deviceId: { exact: deviceId },
           width: { ideal: 1280 },
-          height: { ideal: 720 },
-          frameRate: { ideal: 30 }
+          height: { ideal: 720 }
         }
       : {
           facingMode: "environment",
           width: { ideal: 1280 },
-          height: { ideal: 720 },
-          frameRate: { ideal: 30 }
+          height: { ideal: 720 }
         };
 
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -233,18 +227,32 @@ function drawBox(context, box, label, color) {
   context.restore();
 }
 
-function updateCanvasSize(camera) {
+function resizeCanvasToVideo(camera) {
   const video = camera.video;
-  const canvas = camera.canvas;
 
   if (!video.videoWidth || !video.videoHeight) return false;
 
-  if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+  if (
+    camera.canvas.width !== video.videoWidth ||
+    camera.canvas.height !== video.videoHeight
+  ) {
+    camera.canvas.width = video.videoWidth;
+    camera.canvas.height = video.videoHeight;
   }
 
   return true;
+}
+
+function scaleBox(box, sourceWidth, sourceHeight, targetWidth, targetHeight) {
+  const scaleX = targetWidth / sourceWidth;
+  const scaleY = targetHeight / sourceHeight;
+
+  return [
+    box[0] * scaleX,
+    box[1] * scaleY,
+    box[2] * scaleX,
+    box[3] * scaleY
+  ];
 }
 
 function runDetectionLoop(camera, generation) {
@@ -264,7 +272,7 @@ async function detectCurrentFrame(camera, generation) {
     !camera.stream ||
     camera.busy ||
     camera.video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
-    !updateCanvasSize(camera)
+    !resizeCanvasToVideo(camera)
   ) {
     return;
   }
@@ -273,14 +281,11 @@ async function detectCurrentFrame(camera, generation) {
 
   try {
     const video = camera.video;
-    const minDimension = Math.min(video.videoWidth, video.videoHeight);
+    const canvas = camera.canvas;
+    const context = canvas.getContext("2d");
 
-    // Use a larger model input for better small-object detection.
-    const inputSize = Math.max(
-      320,
-      Math.min(640, Math.round(minDimension / 2 / 32) * 32)
-    );
-
+    // Use the actual video dimensions as the detection input, then explicitly
+    // scale returned boxes to the canvas dimensions before drawing.
     const people = await personModel.detect(
       video,
       MAX_DETECTIONS,
@@ -292,31 +297,49 @@ async function detectCurrentFrame(camera, generation) {
     const faces = await faceapi.detectAllFaces(
       video,
       new faceapi.TinyFaceDetectorOptions({
-        inputSize,
+        inputSize: 320,
         scoreThreshold: FACE_SCORE_THRESHOLD
       })
     );
 
     if (!camera.stream || generation !== camera.generation) return;
 
-    const context = camera.canvas.getContext("2d");
-    context.clearRect(0, 0, camera.canvas.width, camera.canvas.height);
+    context.clearRect(0, 0, canvas.width, canvas.height);
 
-    const detectedPeople = people.filter(result => result.class === "person");
+    let personCount = 0;
 
-    for (const person of detectedPeople) {
+    for (const person of people) {
+      if (person.class !== "person") continue;
+      personCount += 1;
+
+      const scaledBox = scaleBox(
+        person.bbox,
+        video.videoWidth,
+        video.videoHeight,
+        canvas.width,
+        canvas.height
+      );
+
       drawBox(
         context,
-        person.bbox,
+        scaledBox,
         `Person ${Math.round(person.score * 100)}%`,
         "#38e06f"
       );
     }
 
     for (const face of faces) {
+      const scaledBox = scaleBox(
+        [face.box.x, face.box.y, face.box.width, face.box.height],
+        video.videoWidth,
+        video.videoHeight,
+        canvas.width,
+        canvas.height
+      );
+
       drawBox(
         context,
-        [face.box.x, face.box.y, face.box.width, face.box.height],
+        scaledBox,
         `Face ${Math.round(face.score * 100)}%`,
         "#ff4747"
       );
@@ -324,7 +347,7 @@ async function detectCurrentFrame(camera, generation) {
 
     setCameraStatus(
       camera,
-      `Live · ${detectedPeople.length} people · ${faces.length} faces`,
+      `Live · ${personCount} people · ${faces.length} faces`,
       "ok"
     );
   } catch (error) {
@@ -355,7 +378,7 @@ async function loadModels() {
     setGlobalStatus("Loading detection models…");
 
     personModel = await cocoSsd.load({
-      base: "mobilenet_v2"
+      base: "lite_mobilenet_v2"
     });
 
     await faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL);
@@ -390,13 +413,15 @@ grid.addEventListener("click", async event => {
       await toggleFullscreen(camera);
       break;
 
-    case "night":
-      camera.nightVision = !camera.nightVision;
-      camera.video.classList.toggle("night-vision", camera.nightVision);
-      button.textContent =
-        `Night vision: ${camera.nightVision ? "on" : "off"}`;
-      button.setAttribute("aria-pressed", String(camera.nightVision));
+    case "night": {
+      const enabled =
+        button.getAttribute("aria-pressed") !== "true";
+
+      camera.video.classList.toggle("night-vision", enabled);
+      button.textContent = `Night vision: ${enabled ? "on" : "off"}`;
+      button.setAttribute("aria-pressed", String(enabled));
       break;
+    }
   }
 });
 
