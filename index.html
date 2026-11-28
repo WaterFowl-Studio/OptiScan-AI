@@ -1,231 +1,41 @@
-:root {
-  color-scheme: dark;
-  font: 14px system-ui, -apple-system, "Segoe UI", sans-serif;
-  background: #101419;
-  color: #e8edf2;
-}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101419">
+  <title>CCTV Dashboard</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>CCTV Dashboard</h1>
+    <span id="globalStatus" role="status">Loading…</span>
+  </header>
 
-* {
-  box-sizing: border-box;
-}
+  <main>
+    <section class="toolbar" aria-label="Dashboard controls">
+      <label for="cameraCount">Cameras</label>
+      <select id="cameraCount">
+        <option>1</option>
+        <option>2</option>
+        <option>4</option>
+        <option>8</option>
+        <option>12</option>
+        <option>16</option>
+        <option>24</option>
+        <option selected>32</option>
+      </select>
+      <button id="startAll" class="primary">Start all</button>
+      <button id="stopAll">Stop all</button>
+    </section>
 
-html,
-body {
-  width: 100%;
-  min-height: 100%;
-  margin: 0;
-}
+    <section id="cameraGrid" class="camera-grid" aria-label="Camera feeds"></section>
+  </main>
 
-body {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
-
-.topbar {
-  flex: 0 0 auto;
-  min-height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.65rem 1rem;
-  background: #171e25;
-  border-bottom: 1px solid #303b45;
-}
-
-h1 {
-  margin: 0;
-  font-size: 1.05rem;
-}
-
-#globalStatus {
-  color: #aab5bf;
-  font-size: 0.85rem;
-}
-
-main {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 0.7rem;
-}
-
-.toolbar {
-  flex: 0 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.65rem;
-}
-
-button,
-select {
-  color: #e8edf2;
-  background: #252f38;
-  border: 1px solid #46535f;
-  border-radius: 6px;
-  padding: 0.45rem 0.65rem;
-  font: inherit;
-}
-
-button {
-  cursor: pointer;
-}
-
-button:hover {
-  background: #34414d;
-}
-
-button:focus-visible,
-select:focus-visible {
-  outline: 2px solid #66d6a5;
-  outline-offset: 2px;
-}
-
-button.primary {
-  background: #176c55;
-  border-color: #23866b;
-}
-
-button.primary:hover {
-  background: #208365;
-}
-
-.camera-grid {
-  --columns: 1;
-  --rows: 1;
-
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
-  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
-  gap: 0.55rem;
-}
-
-.camera-card {
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  background: #171e25;
-  border: 1px solid #303b45;
-  border-radius: 8px;
-}
-
-.camera-head {
-  flex: 0 0 auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 36px;
-  padding: 0.4rem 0.6rem;
-}
-
-.camera-title {
-  font-weight: 650;
-}
-
-.camera-status {
-  color: #aab5bf;
-  font-size: 0.78rem;
-  text-align: right;
-}
-
-.camera-status.ok {
-  color: #66d6a5;
-}
-
-.camera-status.error {
-  color: #ff8585;
-}
-
-.camera-screen {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  background: #080a0d;
-}
-
-.camera-screen:fullscreen {
-  width: 100vw;
-  height: 100vh;
-  background: #000;
-}
-
-.camera-screen video,
-.camera-screen canvas {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.camera-screen video {
-  z-index: 1;
-  object-fit: contain;
-}
-
-.camera-screen canvas {
-  z-index: 2;
-  pointer-events: none;
-}
-
-.placeholder {
-  position: absolute;
-  z-index: 3;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  color: #71808c;
-  text-align: center;
-}
-
-.placeholder[hidden] {
-  display: none;
-}
-
-.camera-controls {
-  flex: 0 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  padding: 0.45rem;
-}
-
-.camera-controls select {
-  flex: 1 1 100%;
-  min-width: 0;
-}
-
-.camera-controls button {
-  padding: 0.35rem 0.5rem;
-  font-size: 0.78rem;
-}
-
-@media (max-width: 600px) {
-  .topbar {
-    min-height: 48px;
-  }
-
-  main {
-    padding: 0.45rem;
-  }
-
-  .camera-grid {
-    gap: 0.4rem;
-  }
-
-  .camera-controls button {
-    font-size: 0.72rem;
-    padding: 0.32rem 0.4rem;
-  }
-}
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
