@@ -3,9 +3,10 @@
 const FACE_MODEL_URL =
   "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/";
 
-const DETECTION_INTERVAL_MS = 100;
+const DETECTION_INTERVAL_MS = 150;
 const grid = document.querySelector("#cameraGrid");
 const cameras = [];
+
 let personModel = null;
 let modelsReady = false;
 
@@ -53,7 +54,7 @@ function makeCamera(index) {
     status: card.querySelector(".camera-status"),
     select: card.querySelector("select"),
     stream: null,
-    frameId: 0,
+    timerId: 0,
     busy: false,
     nightVision: false,
     generation: 0
@@ -100,7 +101,7 @@ async function refreshCameraDevices() {
 
       if (devices.some(device => device.deviceId === oldValue)) {
         camera.select.value = oldValue;
-      } else if (devices.length) {
+      } else if (devices.length > 0) {
         camera.select.value = devices[index % devices.length].deviceId;
       }
     });
@@ -111,8 +112,8 @@ async function refreshCameraDevices() {
 
 function stopCamera(camera) {
   camera.generation += 1;
-  cancelAnimationFrame(camera.frameId);
-  camera.frameId = 0;
+  window.clearTimeout(camera.timerId);
+  camera.timerId = 0;
 
   camera.stream?.getTracks().forEach(track => track.stop());
   camera.stream = null;
@@ -144,7 +145,7 @@ async function startCamera(camera) {
 
   try {
     const deviceId = camera.select.value;
-    const video = deviceId
+    const videoConstraints = deviceId
       ? {
           deviceId: { exact: deviceId },
           width: { ideal: 1280 },
@@ -154,11 +155,9 @@ async function startCamera(camera) {
 
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video
+      video: videoConstraints
     });
 
-    // If the user stopped this camera while permission was being requested,
-    // don't attach the late-arriving stream.
     if (generation !== camera.generation) {
       stream.getTracks().forEach(track => track.stop());
       return;
@@ -170,12 +169,9 @@ async function startCamera(camera) {
 
     if (generation !== camera.generation) return;
 
-    camera.canvas.width = camera.video.videoWidth || 640;
-    camera.canvas.height = camera.video.videoHeight || 360;
     camera.placeholder.hidden = true;
-
     setCameraStatus(camera, "Live", "ok");
-    runLiveLoop(camera, generation);
+    runDetectionLoop(camera, generation);
     refreshCameraDevices();
   } catch (error) {
     if (generation !== camera.generation) return;
@@ -211,66 +207,32 @@ function drawBox(context, box, label, color) {
   context.fillText(label, x + 5, labelY + 16);
 }
 
-function drawCurrentVideo(camera) {
-  const video = camera.video;
-  if (video.readyState < 2) return;
-
-  const width = video.videoWidth;
-  const height = video.videoHeight;
-  if (!width || !height) return;
-
-  const canvas = camera.canvas;
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
-  }
-
-  // Draw every update, so the page behaves like live video even while
-  // person/face detection is processing a previous frame.
-  context.drawImage(video, 0, 0, width, height);
-
-  if (camera.nightVision) {
-    const frame = context.getImageData(0, 0, width, height);
-
-    for (let i = 0; i < frame.data.length; i += 4) {
-      const gray = Math.round(
-        0.299 * frame.data[i] +
-        0.587 * frame.data[i + 1] +
-        0.114 * frame.data[i + 2]
-      );
-      const inverted = 255 - gray;
-      frame.data[i] = inverted;
-      frame.data[i + 1] = inverted;
-      frame.data[i + 2] = inverted;
-    }
-
-    context.putImageData(frame, 0, 0);
-  }
-}
-
-function runLiveLoop(camera, generation) {
+function runDetectionLoop(camera, generation) {
   if (!camera.stream || generation !== camera.generation) return;
 
-  // Keep refreshing the displayed picture continuously. Detection is run
-  // separately at a lower rate to keep it from blocking the video.
-  drawCurrentVideo(camera);
-  camera.frameId = requestAnimationFrame(() => runLiveLoop(camera, generation));
+  camera.timerId = window.setTimeout(async () => {
+    await detectCurrentFrame(camera, generation);
 
-  if (!camera.busy) {
-    detectCurrentFrame(camera, generation);
-  }
+    if (camera.stream && generation === camera.generation) {
+      runDetectionLoop(camera, generation);
+    }
+  }, DETECTION_INTERVAL_MS);
 }
 
 async function detectCurrentFrame(camera, generation) {
-  if (!camera.stream || generation !== camera.generation || camera.busy) return;
+  if (!camera.stream || camera.busy || camera.video.readyState < 2) return;
 
   camera.busy = true;
-  const video = camera.video;
-  const startedAt = performance.now();
 
   try {
+    const video = camera.video;
+    const canvas = camera.canvas;
+
+    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+    }
+
     const people = await personModel.detect(video, 12, 0.45);
 
     if (!camera.stream || generation !== camera.generation) return;
@@ -285,17 +247,15 @@ async function detectCurrentFrame(camera, generation) {
 
     if (!camera.stream || generation !== camera.generation) return;
 
-    // Redraw a fresh live frame before drawing the current detections.
-    drawCurrentVideo(camera);
+    const context = canvas.getContext("2d");
+    context.clearRect(0, 0, canvas.width, canvas.height);
 
-    const context = camera.canvas.getContext("2d");
-
-    for (const result of people) {
-      if (result.class === "person") {
+    for (const person of people) {
+      if (person.class === "person") {
         drawBox(
           context,
-          result.bbox,
-          `Person ${Math.round(result.score * 100)}%`,
+          person.bbox,
+          `Person ${Math.round(person.score * 100)}%`,
           "#38e06f"
         );
       }
@@ -310,8 +270,12 @@ async function detectCurrentFrame(camera, generation) {
       );
     }
 
-    const count = people.filter(item => item.class === "person").length;
-    setCameraStatus(camera, `Live · ${count} people · ${faces.length} faces`, "ok");
+    const personCount = people.filter(item => item.class === "person").length;
+    setCameraStatus(
+      camera,
+      `Live · ${personCount} people · ${faces.length} faces`,
+      "ok"
+    );
   } catch (error) {
     if (camera.stream && generation === camera.generation) {
       console.error("Detection error:", error);
@@ -319,17 +283,6 @@ async function detectCurrentFrame(camera, generation) {
     }
   } finally {
     camera.busy = false;
-
-    if (camera.stream && generation === camera.generation) {
-      const elapsed = performance.now() - startedAt;
-      const wait = Math.max(0, DETECTION_INTERVAL_MS - elapsed);
-
-      window.setTimeout(() => {
-        if (camera.stream && generation === camera.generation) {
-          detectCurrentFrame(camera, generation);
-        }
-      }, wait);
-    }
   }
 }
 
@@ -396,9 +349,7 @@ document.querySelector("#cameraCount").addEventListener("change", event => {
 
 document.querySelector("#startAll").addEventListener("click", async () => {
   for (const camera of cameras) {
-    if (!camera.stream) {
-      await startCamera(camera);
-    }
+    if (!camera.stream) await startCamera(camera);
   }
 });
 
