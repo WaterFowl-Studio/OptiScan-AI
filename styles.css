@@ -173,6 +173,11 @@ button.primary:hover {
   object-fit: contain;
 }
 
+/* Visual-only night-vision effect; toggling it does not stop the camera. */
+.camera-screen video.night-vision {
+  filter: grayscale(1) invert(1) contrast(1.15);
+}
+
 .camera-screen canvas {
   z-index: 2;
   pointer-events: none;
@@ -227,9 +232,5 @@ button.primary:hover {
   .camera-controls button {
     font-size: 0.72rem;
     padding: 0.32rem 0.4rem;
-  }
-}
-  .topbar {
-    min-height: 50px;
   }
 }
