@@ -4,78 +4,34 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101419">
-  <title>Local CCTV Dashboard</title>
+  <title>CCTV Dashboard</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <header class="topbar">
-    <div>
-      <h1>Local CCTV Dashboard</h1>
-      <p class="subtitle">Browser-only processing · Webcam footage is not uploaded</p>
-    </div>
-    <div id="globalStatus" role="status">Loading detection models…</div>
+    <h1>CCTV Dashboard</h1>
+    <span id="globalStatus" role="status">Loading…</span>
   </header>
 
   <main>
     <section class="toolbar" aria-label="Dashboard controls">
-      <label>Camera slots
-        <select id="cameraCount">
-          <option>1</option><option>2</option><option>4</option>
-          <option>8</option><option>12</option><option>16</option>
-          <option>24</option><option selected>32</option>
-        </select>
-      </label>
-      <button id="startAll" class="primary">Start All</button>
-      <button id="stopAll">Stop All</button>
-      <span class="toolbar-note">Many cameras may exceed your device’s capacity.</span>
+      <label for="cameraCount">Cameras</label>
+      <select id="cameraCount">
+        <option>1</option>
+        <option>2</option>
+        <option>4</option>
+        <option>8</option>
+        <option>12</option>
+        <option>16</option>
+        <option>24</option>
+        <option selected>32</option>
+      </select>
+      <button id="startAll" class="primary">Start all</button>
+      <button id="stopAll">Stop all</button>
     </section>
-
-    <aside class="notice">
-      <strong>Night Vision is a visual filter only.</strong>
-      It displays grayscale, inverted-color video; it does not provide actual night vision.
-      Video is processed in this browser and is not uploaded.
-    </aside>
 
     <section id="cameraGrid" class="camera-grid" aria-label="Camera feeds"></section>
-
-    <section class="examples">
-      <h2>Optional image folders</h2>
-      <p>
-        Choose folders containing any named JPG, JPEG, PNG, WebP, GIF, or BMP images.
-        The browser reads selected image files locally. Empty folders are okay.
-      </p>
-
-      <div class="folder-pickers">
-        <label>
-          Person examples
-          <input type="file" data-folder="Person" accept="image/*" multiple webkitdirectory directory>
-        </label>
-        <label>
-          Not-person examples
-          <input type="file" data-folder="NotPerson" accept="image/*" multiple webkitdirectory directory>
-        </label>
-        <label>
-          Faces folder
-          <input type="file" data-folder="Faces" accept="image/*" multiple webkitdirectory directory>
-        </label>
-      </div>
-
-      <p id="exampleStatus" class="small-status" role="status">
-        No example folders selected. Camera detection still works.
-      </p>
-      <p class="small-print">
-        Person/Not-person examples are only used for a simple color-feature comparison.
-        They do not train the person detector. Faces images are not used as an identity
-        database and cannot identify people.
-      </p>
-    </section>
   </main>
-
-  <footer>
-    Camera access requires HTTPS or localhost. GitHub Pages provides HTTPS.
-    Running many cameras and detection models simultaneously may exceed browser,
-    GPU, memory, USB, or computer capacity. Start with a few cameras.
-  </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
