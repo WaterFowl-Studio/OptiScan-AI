@@ -9,18 +9,27 @@
   box-sizing: border-box;
 }
 
+html,
 body {
+  width: 100%;
+  min-height: 100%;
   margin: 0;
+}
+
+body {
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 
 .topbar {
+  flex: 0 0 auto;
   min-height: 56px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.7rem 1rem;
+  padding: 0.65rem 1rem;
   background: #171e25;
   border-bottom: 1px solid #303b45;
 }
@@ -36,15 +45,20 @@ h1 {
 }
 
 main {
-  padding: 0.8rem;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0.7rem;
 }
 
 .toolbar {
+  flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 0.8rem;
+  margin-bottom: 0.65rem;
 }
 
 button,
@@ -81,27 +95,36 @@ button.primary:hover {
 }
 
 .camera-grid {
+  --columns: 1;
+  --rows: 1;
+
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-  gap: 0.7rem;
-  align-items: start;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  gap: 0.55rem;
 }
 
 .camera-card {
   min-width: 0;
+  min-height: 0;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
   background: #171e25;
   border: 1px solid #303b45;
   border-radius: 8px;
 }
 
 .camera-head {
+  flex: 0 0 auto;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
-  min-height: 38px;
-  padding: 0.5rem 0.65rem;
+  min-height: 36px;
+  padding: 0.4rem 0.6rem;
 }
 
 .camera-title {
@@ -124,7 +147,8 @@ button.primary:hover {
 
 .camera-screen {
   position: relative;
-  aspect-ratio: 16 / 9;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
   background: #080a0d;
 }
@@ -132,7 +156,6 @@ button.primary:hover {
 .camera-screen:fullscreen {
   width: 100vw;
   height: 100vh;
-  aspect-ratio: auto;
   background: #000;
 }
 
@@ -171,10 +194,11 @@ button.primary:hover {
 }
 
 .camera-controls {
+  flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  padding: 0.5rem;
+  gap: 0.35rem;
+  padding: 0.45rem;
 }
 
 .camera-controls select {
@@ -183,19 +207,28 @@ button.primary:hover {
 }
 
 .camera-controls button {
-  padding: 0.4rem 0.55rem;
-  font-size: 0.8rem;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.78rem;
 }
 
-@media (max-width: 500px) {
+@media (max-width: 600px) {
+  .topbar {
+    min-height: 48px;
+  }
+
   main {
-    padding: 0.55rem;
+    padding: 0.45rem;
   }
 
   .camera-grid {
-    grid-template-columns: 1fr;
+    gap: 0.4rem;
   }
 
+  .camera-controls button {
+    font-size: 0.72rem;
+    padding: 0.32rem 0.4rem;
+  }
+}
   .topbar {
     min-height: 50px;
   }
