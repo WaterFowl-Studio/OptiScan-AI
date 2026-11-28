@@ -19,9 +19,24 @@ function setCameraStatus(camera, message, type = "") {
   camera.status.className = `camera-status ${type}`.trim();
 }
 
+/*
+ * Fits the chosen number of cameras to the page:
+ * 1 = one full-size tile
+ * 2 = two equal tiles
+ * 4 = 2 by 2
+ * 8 = 4 by 2
+ * 32 = 6 by 6, with unused cells left empty
+ */
 function updateGridLayout() {
-  const count = cameras.length || 1;
-  const columns = Math.ceil(Math.sqrt(count));
+  const count = Math.max(1, cameras.length);
+
+  let columns;
+  if (count === 2) {
+    columns = 2;
+  } else {
+    columns = Math.ceil(Math.sqrt(count));
+  }
+
   const rows = Math.ceil(count / columns);
 
   grid.style.setProperty("--columns", columns);
@@ -62,25 +77,12 @@ function makeCamera(index) {
     placeholder: card.querySelector(".placeholder"),
     status: card.querySelector(".camera-status"),
     select: card.querySelector("select"),
-    nightButton: card.querySelector('[data-action="night"]'),
     stream: null,
     timerId: 0,
     busy: false,
     nightVision: false,
     generation: 0
   };
-
-  camera.nightButton.addEventListener("click", () => {
-    camera.nightVision = !camera.nightVision;
-    camera.video.classList.toggle("night-vision", camera.nightVision);
-
-    camera.nightButton.textContent =
-      `Night vision: ${camera.nightVision ? "on" : "off"}`;
-    camera.nightButton.setAttribute(
-      "aria-pressed",
-      String(camera.nightVision)
-    );
-  });
 
   cameras.push(camera);
   updateGridLayout();
@@ -339,8 +341,9 @@ grid.addEventListener("click", async event => {
   const button = event.target.closest("button[data-action]");
   if (!button) return;
 
-  const card = button.closest(".camera-card");
-  const camera = cameras.find(item => item.card === card);
+  const camera = cameras.find(
+    item => item.card === button.closest(".camera-card")
+  );
   if (!camera) return;
 
   switch (button.dataset.action) {
@@ -354,6 +357,15 @@ grid.addEventListener("click", async event => {
 
     case "fullscreen":
       await toggleFullscreen(camera);
+      break;
+
+    case "night":
+      camera.nightVision = !camera.nightVision;
+      camera.video.classList.toggle("night-vision", camera.nightVision);
+
+      button.textContent =
+        `Night vision: ${camera.nightVision ? "on" : "off"}`;
+      button.setAttribute("aria-pressed", String(camera.nightVision));
       break;
   }
 });
