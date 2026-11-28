@@ -90,7 +90,10 @@ async function refreshCameraDevices() {
 
       devices.forEach((device, deviceIndex) => {
         camera.select.add(
-          new Option(device.label || `Camera ${deviceIndex + 1}`, device.deviceId)
+          new Option(
+            device.label || `Camera ${deviceIndex + 1}`,
+            device.deviceId
+          )
         );
       });
 
@@ -135,7 +138,7 @@ async function startCamera(camera) {
 
   try {
     const deviceId = camera.select.value;
-    const video = deviceId
+    const videoConstraints = deviceId
       ? {
           deviceId: { exact: deviceId },
           width: { ideal: 1280 },
@@ -148,7 +151,7 @@ async function startCamera(camera) {
         };
 
     const stream = await navigator.mediaDevices.getUserMedia({
-      video,
+      video: videoConstraints,
       audio: false
     });
 
@@ -160,6 +163,8 @@ async function startCamera(camera) {
     camera.stream = stream;
     camera.video.srcObject = stream;
     await camera.video.play();
+
+    if (generation !== camera.generation) return;
 
     camera.placeholder.hidden = true;
     setCameraStatus(camera, "Live · scanning", "ok");
@@ -222,16 +227,25 @@ async function scanFrame(camera, generation) {
   camera.busy = true;
 
   try {
-    const canvas = camera.canvas;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    camera.canvas.width = video.videoWidth;
+    camera.canvas.height = video.videoHeight;
 
-    const results = await personModel.detect(video, 20, 0.3);
+    setCameraStatus(camera, "Testing detector…", "ok");
+
+    const results = await Promise.race([
+      personModel.detect(video, 20, 0.3),
+      new Promise((_, reject) => {
+        setTimeout(
+          () => reject(new Error("Detection timed out after 8 seconds")),
+          8000
+        );
+      })
+    ]);
 
     if (!camera.stream || generation !== camera.generation) return;
 
-    const context = canvas.getContext("2d");
-    context.clearRect(0, 0, canvas.width, canvas.height);
+    const context = camera.canvas.getContext("2d");
+    context.clearRect(0, 0, camera.canvas.width, camera.canvas.height);
 
     const people = results.filter(result => result.class === "person");
 
@@ -289,9 +303,7 @@ grid.addEventListener("click", async event => {
   const button = event.target.closest("button[data-action]");
   if (!button) return;
 
-  const camera = cameras.find(item =>
-    item.card.contains(button)
-  );
+  const camera = cameras.find(item => item.card.contains(button));
   if (!camera) return;
 
   if (button.dataset.action === "start") {
@@ -314,7 +326,9 @@ document.querySelector("#cameraCount").addEventListener("change", event => {
 
 document.querySelector("#startAll").addEventListener("click", async () => {
   for (const camera of cameras) {
-    if (!camera.stream) await startCamera(camera);
+    if (!camera.stream) {
+      await startCamera(camera);
+    }
   }
 });
 
