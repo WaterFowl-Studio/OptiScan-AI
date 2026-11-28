@@ -1,0 +1,58 @@
+:root {
+  color-scheme: dark;
+  font: 15px system-ui, sans-serif;
+  background: #101419;
+  color: #e8edf2;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+header {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  padding: 1rem 1.25rem; background: #171e25; border-bottom: 1px solid #303b45;
+}
+h1 { margin: 0; font-size: 1.25rem; }
+header p { margin: .25rem 0 0; color: #aab5bf; }
+#globalStatus { color: #c6d3dc; }
+main { padding: 1rem; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; margin-bottom: .8rem; }
+.toolbar label { display: flex; align-items: center; gap: .4rem; }
+.toolbar span, footer { color: #aab5bf; font-size: .88rem; }
+button, select {
+  color: #e8edf2; background: #252f38; border: 1px solid #46535f;
+  border-radius: 6px; padding: .5rem .75rem; font: inherit;
+}
+button { cursor: pointer; }
+button:hover { background: #34414d; }
+button.primary { background: #176c55; }
+aside {
+  padding: .75rem; margin-bottom: 1rem; border: 1px solid #51472c;
+  background: #272318; border-radius: 7px;
+}
+.grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: .8rem; align-items: start;
+}
+.card { overflow: hidden; background: #171e25; border: 1px solid #303b45; border-radius: 8px; }
+.card-head { display: flex; justify-content: space-between; gap: .5rem; padding: .55rem .65rem; }
+.status { color: #aab5bf; font-size: .8rem; }
+.status.ok { color: #66d6a5; }
+.status.error { color: #ff8585; }
+.screen { position: relative; aspect-ratio: 16 / 9; background: #080a0d; }
+.screen video, .screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.screen video { object-fit: cover; }
+.screen canvas { pointer-events: none; }
+.placeholder {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  padding: 1rem; color: #71808c; text-align: center;
+}
+.controls { display: flex; flex-wrap: wrap; gap: .4rem; padding: .55rem; }
+.controls button, .controls select { padding: .4rem .55rem; font-size: .8rem; }
+.controls select { flex: 1 1 100%; }
+.examples { margin-top: 1.2rem; padding: 1rem; background: #171e25; border: 1px solid #303b45; border-radius: 8px; }
+.examples h2 { font-size: 1rem; margin: 0 0 .4rem; }
+.examples p { color: #c0cad2; line-height: 1.5; }
+code { color: #a6d7ff; }
+footer { padding: 1rem 1.25rem 1.5rem; line-height: 1.5; }
+@media (max-width: 600px) {
+  header { align-items: flex-start; flex-direction: column; }
+}
