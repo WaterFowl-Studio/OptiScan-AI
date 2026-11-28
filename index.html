@@ -3,56 +3,78 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101419">
   <title>Local CCTV Dashboard</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <header>
+  <header class="topbar">
     <div>
       <h1>Local CCTV Dashboard</h1>
-      <p>Browser-only processing · Webcam footage is not uploaded</p>
+      <p class="subtitle">Browser-only processing · Webcam footage is not uploaded</p>
     </div>
-    <span id="globalStatus" role="status">Loading models…</span>
+    <div id="globalStatus" role="status">Loading detection models…</div>
   </header>
 
   <main>
-    <section class="toolbar">
+    <section class="toolbar" aria-label="Dashboard controls">
       <label>Camera slots
         <select id="cameraCount">
-          <option>1</option><option>2</option><option>4</option><option>8</option>
-          <option>12</option><option>16</option><option>24</option>
-          <option selected>32</option>
+          <option>1</option><option>2</option><option>4</option>
+          <option>8</option><option>12</option><option>16</option>
+          <option>24</option><option selected>32</option>
         </select>
       </label>
       <button id="startAll" class="primary">Start All</button>
       <button id="stopAll">Stop All</button>
-      <span>Many cameras may exceed your device’s capacity.</span>
+      <span class="toolbar-note">Many cameras may exceed your device’s capacity.</span>
     </section>
 
-    <aside>
+    <aside class="notice">
       <strong>Night Vision is a visual filter only.</strong>
-      It displays grayscale, inverted-color video; it does not provide actual night-vision capability.
+      It displays grayscale, inverted-color video; it does not provide actual night vision.
+      Video is processed in this browser and is not uploaded.
     </aside>
 
-    <section id="cameraGrid" class="grid" aria-label="Camera feeds"></section>
+    <section id="cameraGrid" class="camera-grid" aria-label="Camera feeds"></section>
 
     <section class="examples">
-      <h2>Optional image examples</h2>
-      <p id="exampleStatus" role="status">Checking data folders…</p>
+      <h2>Optional image folders</h2>
       <p>
-        Add any named JPG, JPEG, PNG, WebP, GIF, or BMP image to
-        <code>data/Person/</code> or <code>data/NotPerson/</code>.
-        Those examples are used only for a simple color-feature demo, not to train
-        the person detector. Images in <code>data/Faces/</code> are not used to
-        identify people.
+        Choose folders containing any named JPG, JPEG, PNG, WebP, GIF, or BMP images.
+        The browser reads selected image files locally. Empty folders are okay.
       </p>
-      <p>Empty folders are fine. No images means the optional example classifier is skipped.</p>
+
+      <div class="folder-pickers">
+        <label>
+          Person examples
+          <input type="file" data-folder="Person" accept="image/*" multiple webkitdirectory directory>
+        </label>
+        <label>
+          Not-person examples
+          <input type="file" data-folder="NotPerson" accept="image/*" multiple webkitdirectory directory>
+        </label>
+        <label>
+          Faces folder
+          <input type="file" data-folder="Faces" accept="image/*" multiple webkitdirectory directory>
+        </label>
+      </div>
+
+      <p id="exampleStatus" class="small-status" role="status">
+        No example folders selected. Camera detection still works.
+      </p>
+      <p class="small-print">
+        Person/Not-person examples are only used for a simple color-feature comparison.
+        They do not train the person detector. Faces images are not used as an identity
+        database and cannot identify people.
+      </p>
     </section>
   </main>
 
   <footer>
-    Camera access requires HTTPS or localhost. GitHub Pages uses HTTPS. Running several
-    cameras and detection models at once can exceed browser, GPU, memory, USB, or computer limits.
+    Camera access requires HTTPS or localhost. GitHub Pages provides HTTPS.
+    Running many cameras and detection models simultaneously may exceed browser,
+    GPU, memory, USB, or computer capacity. Start with a few cameras.
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
