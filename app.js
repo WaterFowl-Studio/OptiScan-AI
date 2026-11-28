@@ -3,7 +3,7 @@
 const FACE_MODEL_URL =
   "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/";
 
-const DETECTION_INTERVAL_MS = 150;
+const DETECTION_INTERVAL_MS = 250;
 const grid = document.querySelector("#cameraGrid");
 const cameras = [];
 
@@ -17,6 +17,15 @@ function setGlobalStatus(message) {
 function setCameraStatus(camera, message, type = "") {
   camera.status.textContent = message;
   camera.status.className = `camera-status ${type}`.trim();
+}
+
+function updateGridLayout() {
+  const count = cameras.length || 1;
+  const columns = Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / columns);
+
+  grid.style.setProperty("--columns", columns);
+  grid.style.setProperty("--rows", rows);
 }
 
 function makeCamera(index) {
@@ -53,6 +62,7 @@ function makeCamera(index) {
     placeholder: card.querySelector(".placeholder"),
     status: card.querySelector(".camera-status"),
     select: card.querySelector("select"),
+    nightButton: card.querySelector('[data-action="night"]'),
     stream: null,
     timerId: 0,
     busy: false,
@@ -60,7 +70,20 @@ function makeCamera(index) {
     generation: 0
   };
 
+  camera.nightButton.addEventListener("click", () => {
+    camera.nightVision = !camera.nightVision;
+    camera.video.classList.toggle("night-vision", camera.nightVision);
+
+    camera.nightButton.textContent =
+      `Night vision: ${camera.nightVision ? "on" : "off"}`;
+    camera.nightButton.setAttribute(
+      "aria-pressed",
+      String(camera.nightVision)
+    );
+  });
+
   cameras.push(camera);
+  updateGridLayout();
 }
 
 function setCameraCount(value) {
@@ -76,6 +99,7 @@ function setCameraCount(value) {
     makeCamera(cameras.length);
   }
 
+  updateGridLayout();
   refreshCameraDevices();
 }
 
@@ -234,7 +258,6 @@ async function detectCurrentFrame(camera, generation) {
     }
 
     const people = await personModel.detect(video, 12, 0.45);
-
     if (!camera.stream || generation !== camera.generation) return;
 
     const faces = await faceapi.detectAllFaces(
@@ -244,7 +267,6 @@ async function detectCurrentFrame(camera, generation) {
         scoreThreshold: 0.45
       })
     );
-
     if (!camera.stream || generation !== camera.generation) return;
 
     const context = canvas.getContext("2d");
@@ -333,13 +355,6 @@ grid.addEventListener("click", async event => {
     case "fullscreen":
       await toggleFullscreen(camera);
       break;
-
-    case "night":
-      camera.nightVision = !camera.nightVision;
-      button.textContent =
-        `Night vision: ${camera.nightVision ? "on" : "off"}`;
-      button.setAttribute("aria-pressed", String(camera.nightVision));
-      break;
   }
 });
 
@@ -349,7 +364,9 @@ document.querySelector("#cameraCount").addEventListener("change", event => {
 
 document.querySelector("#startAll").addEventListener("click", async () => {
   for (const camera of cameras) {
-    if (!camera.stream) await startCamera(camera);
+    if (!camera.stream) {
+      await startCamera(camera);
+    }
   }
 });
 
